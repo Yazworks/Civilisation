@@ -386,15 +386,16 @@ public class CommonsGameManager : MonoBehaviour
         RefreshUI();
     }
 
-    public void SelectBuySheep() { if (!gameOver) { pendingPlayerAction.sheep = 1; RefreshUI(); } }
-    public void SelectSellSheep() { if (!gameOver) { pendingPlayerAction.sheep = -1; RefreshUI(); } }
+    public void SelectBuySheep() { if (!gameOver) { pendingPlayerAction.sheep = pendingPlayerAction.sheep == 1 ? 0 : 1; RefreshUI(); } }
+    public void SelectSellSheep() { if (!gameOver) { pendingPlayerAction.sheep = pendingPlayerAction.sheep == -1 ? 0 : -1; RefreshUI(); } }
     public void SelectNoSheepChange() { if (!gameOver) { pendingPlayerAction.sheep = 0; RefreshUI(); } }
 
-    public void SelectRepair0() { if (!gameOver) { pendingPlayerAction.repair = 0; RefreshUI(); } }
+    public void IncreaseRepair() { if (!gameOver) { pendingPlayerAction.repair = Mathf.Min(2, pendingPlayerAction.repair + 1); RefreshUI(); } }
+    public void DecreaseRepair() { if (!gameOver) { pendingPlayerAction.repair = Mathf.Max(0, pendingPlayerAction.repair - 1); RefreshUI(); } }
     public void SelectRepair1() { if (!gameOver) { pendingPlayerAction.repair = 1; RefreshUI(); } }
     public void SelectRepair2() { if (!gameOver) { pendingPlayerAction.repair = 2; RefreshUI(); } }
 
-    public void SelectBuildNone() { if (!gameOver) { pendingPlayerAction.build = null; RefreshUI(); } }
+    public void ClearBuildSelection() { if (!gameOver) { pendingPlayerAction.build = null; RefreshUI(); } }
     public void SelectBuildGarden() { if (!gameOver) { pendingPlayerAction.build = "garden"; RefreshUI(); } }
     public void SelectBuildFountain() { if (!gameOver) { pendingPlayerAction.build = "fountain"; RefreshUI(); } }
     public void SelectBuildStatue() { if (!gameOver) { pendingPlayerAction.build = "statue"; RefreshUI(); } }

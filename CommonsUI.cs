@@ -15,6 +15,8 @@ public class CommonsUI : MonoBehaviour
 
     public void BuildNone() => gameManager.ClearBuildSelection();
     public void ClearBuildSelection() => gameManager.ClearBuildSelection();
+    public void OpenBuildMenu() => gameManager.OpenBuildMenu();
+    public void CloseBuildMenu() => gameManager.CloseBuildMenu();
     public void BuildGarden() => gameManager.SelectBuildGarden();
     public void BuildFountain() => gameManager.SelectBuildFountain();
     public void BuildStatue() => gameManager.SelectBuildStatue();

@@ -7,12 +7,21 @@ using TMPro;
 public class CommonsGameManager : MonoBehaviour
 {
     [Header("UI")]
-    public TMP_Text logText;
+    public TMP_Text playerLogText;
+    public TMP_Text aiLogText;
+    public TMP_Text systemLogText;
     public TMP_Text playerStatsText;
     public TMP_Text aiStatsText;
     public TMP_Text pastureStatsText;
     public TMP_Text turnText;
     public TMP_Text pendingActionText;
+    public TMP_Text sheepSelectionText;
+    public TMP_Text repairValueText;
+    public TMP_Text buildSelectionText;
+    public GameObject buildOptionsPanel;
+    public GameObject gameOverPanel;
+    public TMP_Text gameOverTitleText;
+    public TMP_Text gameOverResultsText;
 
     [Header("Tutorial UI")]
     public GameObject tutorialPanel;
@@ -62,7 +71,10 @@ public class CommonsGameManager : MonoBehaviour
     private int turn = 1;
     private bool gameOver = false;
 
-    private readonly List<string> turnLogMessages = new List<string>();
+    private readonly List<string> playerLogMessages = new List<string>();
+    private readonly List<string> aiLogMessages = new List<string>();
+    private readonly List<string> systemLogMessages = new List<string>();
+
 
     private PlayerAction pendingPlayerAction = new PlayerAction();
 
@@ -340,7 +352,14 @@ public class CommonsGameManager : MonoBehaviour
             if (!string.IsNullOrEmpty(build)) parts.Add($"Build {build}");
 
             return parts.Count == 0 ? "No action selected" : string.Join(" | ", parts);
-        }
+         }
+    }
+
+    private enum LogChannel
+    {
+        Player,
+        AI,
+        System
     }
 
     private void Awake()
@@ -377,6 +396,9 @@ public class CommonsGameManager : MonoBehaviour
         turn = 1;
         gameOver = false;
         pendingPlayerAction.Reset();
+        CloseBuildMenu();
+        if (gameOverPanel != null)
+            gameOverPanel.SetActive(false);
 
         ClearLog();
         AddLog("Game ready.");
@@ -396,10 +418,12 @@ public class CommonsGameManager : MonoBehaviour
     public void SelectRepair2() { if (!gameOver) { pendingPlayerAction.repair = 2; RefreshUI(); } }
 
     public void ClearBuildSelection() { if (!gameOver) { pendingPlayerAction.build = null; RefreshUI(); } }
-    public void SelectBuildGarden() { if (!gameOver) { pendingPlayerAction.build = "garden"; RefreshUI(); } }
-    public void SelectBuildFountain() { if (!gameOver) { pendingPlayerAction.build = "fountain"; RefreshUI(); } }
-    public void SelectBuildStatue() { if (!gameOver) { pendingPlayerAction.build = "statue"; RefreshUI(); } }
-    public void SelectBuildLibrary() { if (!gameOver) { pendingPlayerAction.build = "library"; RefreshUI(); } }
+    public void OpenBuildMenu() { if (buildOptionsPanel != null) buildOptionsPanel.SetActive(true); }
+    public void CloseBuildMenu() { if (buildOptionsPanel != null) buildOptionsPanel.SetActive(false); }
+    public void SelectBuildGarden() { if (!gameOver) { pendingPlayerAction.build = "garden"; CloseBuildMenu(); RefreshUI(); } }
+    public void SelectBuildFountain() { if (!gameOver) { pendingPlayerAction.build = "fountain"; CloseBuildMenu(); RefreshUI(); } }
+    public void SelectBuildStatue() { if (!gameOver) { pendingPlayerAction.build = "statue"; CloseBuildMenu(); RefreshUI(); } }
+    public void SelectBuildLibrary() { if (!gameOver) { pendingPlayerAction.build = "library"; CloseBuildMenu(); RefreshUI(); } }
 
     public void EndTurn()
     {
@@ -414,7 +438,7 @@ public class CommonsGameManager : MonoBehaviour
         PlayerAction aiAction = ChooseAIAction(aiHome, playerHome, pasture, out string aiReason);
 
         AddLog($"--- TURN {turn} ---");
-        AddLog($"AI decision: {aiAction.Summary()} because {aiReason}");
+        AddLog($"AI decision: {aiAction.Summary()} because {aiReason}", LogChannel.AI);
 
         ResolveTurn(pendingPlayerAction, aiAction);
         pendingPlayerAction.Reset();
@@ -614,25 +638,48 @@ public class CommonsGameManager : MonoBehaviour
 
     private void AnnounceResults(bool collapsed)
     {
-        AddLog("");
-        AddLog("--- FINAL RESULTS ---");
+        string resultsSummary =
+            $"{playerHome.name}\n" +
+            $"Sheep: {playerHome.sheep}\n" +
+            $"Coins: {playerHome.coins}\n" +
+            $"Buildings: {playerHome.BuildingSummary()}\n" +
+            $"Upkeep: {playerHome.TotalUpkeep(buildings)}\n" +
+            $"Village score: {playerHome.VillageScore(buildings)}\n\n" +
+            $"{aiHome.name}\n" +
+            $"Sheep: {aiHome.sheep}\n" +
+            $"Coins: {aiHome.coins}\n" +
+            $"Buildings: {aiHome.BuildingSummary()}\n" +
+            $"Upkeep: {aiHome.TotalUpkeep(buildings)}\n" +
+            $"Village score: {aiHome.VillageScore(buildings)}";
 
-        AddLog($"{playerHome.name}:");
-        AddLog($"  Sheep: {playerHome.sheep}");
-        AddLog($"  Coins: {playerHome.coins}");
-        AddLog($"  Buildings: {playerHome.BuildingSummary()}");
-        AddLog($"  Upkeep: {playerHome.TotalUpkeep(buildings)}");
-        AddLog($"  Village score: {playerHome.VillageScore(buildings)}");
+        AddLog("", LogChannel.System);
+        AddLog("--- FINAL RESULTS ---", LogChannel.System);
 
-        AddLog($"{aiHome.name}:");
-        AddLog($"  Sheep: {aiHome.sheep}");
-        AddLog($"  Coins: {aiHome.coins}");
-        AddLog($"  Buildings: {aiHome.BuildingSummary()}");
-        AddLog($"  Upkeep: {aiHome.TotalUpkeep(buildings)}");
-        AddLog($"  Village score: {aiHome.VillageScore(buildings)}");
+        AddLog($"{playerHome.name}:", LogChannel.Player);
+        AddLog($"  Sheep: {playerHome.sheep}", LogChannel.Player);
+        AddLog($"  Coins: {playerHome.coins}", LogChannel.Player);
+        AddLog($"  Buildings: {playerHome.BuildingSummary()}", LogChannel.Player);
+        AddLog($"  Upkeep: {playerHome.TotalUpkeep(buildings)}", LogChannel.Player);
+        AddLog($"  Village score: {playerHome.VillageScore(buildings)}", LogChannel.Player);
+
+        AddLog($"{aiHome.name}:", LogChannel.AI);
+        AddLog($"  Sheep: {aiHome.sheep}", LogChannel.AI);
+        AddLog($"  Coins: {aiHome.coins}", LogChannel.AI);
+        AddLog($"  Buildings: {aiHome.BuildingSummary()}", LogChannel.AI);
+        AddLog($"  Upkeep: {aiHome.TotalUpkeep(buildings)}", LogChannel.AI);
+        AddLog($"  Village score: {aiHome.VillageScore(buildings)}", LogChannel.AI);
 
         if (collapsed)
         {
+            if (gameOverTitleText != null)
+                gameOverTitleText.text = "Commons Collapsed";
+
+            if (gameOverResultsText != null)
+                gameOverResultsText.text = resultsSummary + "\n\nOutcome: the commons collapsed before long-term settlement growth could be secured.";
+
+            if (gameOverPanel != null)
+                gameOverPanel.SetActive(true);
+
             AddLog("Outcome: the commons collapsed before long-term settlement growth could be secured.");
             return;
         }
@@ -641,6 +688,15 @@ public class CommonsGameManager : MonoBehaviour
             .OrderByDescending(h => h.VillageScore(buildings))
             .ThenByDescending(h => h.coins)
             .ToList();
+
+        if (gameOverTitleText != null)
+            gameOverTitleText.text = "Game Over";
+
+        if (gameOverResultsText != null)
+            gameOverResultsText.text = resultsSummary + $"\n\nWinner: {ranked[0].name}\nSuccess means sustaining the shared pasture while growing the village.";
+
+        if (gameOverPanel != null)
+            gameOverPanel.SetActive(true);
 
         AddLog($"Winner: {ranked[0].name}");
         AddLog("Success means sustaining the shared pasture while growing the village.");
@@ -683,6 +739,15 @@ public class CommonsGameManager : MonoBehaviour
 
         if (pendingActionText != null)
             pendingActionText.text = $"Selected Action: {pendingPlayerAction.Summary()}";
+
+        if (sheepSelectionText != null)
+            sheepSelectionText.text = pendingPlayerAction.sheep > 0 ? "Buy 1" : pendingPlayerAction.sheep < 0 ? "Sell 1" : "No change";
+
+        if (repairValueText != null)
+            repairValueText.text = pendingPlayerAction.repair.ToString();
+
+        if (buildSelectionText != null)
+            buildSelectionText.text = string.IsNullOrEmpty(pendingPlayerAction.build) ? "None" : pendingPlayerAction.build;
 
         if (worldView != null)
             worldView.UpdateWorld(playerHome, aiHome, pasture, buildings);
@@ -749,29 +814,82 @@ public class CommonsGameManager : MonoBehaviour
         FlushTurnLog();
     }
 
-    private void BeginTurnLog()
+     private void BeginTurnLog()
     {
-        turnLogMessages.Clear();
+        playerLogMessages.Clear();
+        aiLogMessages.Clear();
+        systemLogMessages.Clear();
     }
 
     private void FlushTurnLog()
     {
-        if (logText == null)
-            return;
+        if (playerLogText != null)
+            playerLogText.text = string.Join("\n", playerLogMessages);
 
-        logText.text = string.Join("\n", turnLogMessages);
+        if (aiLogText != null)
+            aiLogText.text = string.Join("\n", aiLogMessages);
+
+        if (systemLogText != null)
+            systemLogText.text = string.Join("\n", systemLogMessages);
     }
 
     private void AddLog(string message)
     {
-        turnLogMessages.Add(message);
+        if (playerHome != null &&
+            (message.StartsWith($"{playerHome.name}:") ||
+             message.StartsWith($"{playerHome.name} earned") ||
+             message.StartsWith($"{playerHome.name} paid") ||
+             message.StartsWith($"{playerHome.name} lost") ||
+             message.StartsWith($"{playerHome.name} village score")))
+        {
+            playerLogMessages.Add(message);
+            return;
+        }
+
+        if (aiHome != null &&
+            (message.StartsWith($"{aiHome.name}:") ||
+             message.StartsWith($"{aiHome.name} earned") ||
+             message.StartsWith($"{aiHome.name} paid") ||
+             message.StartsWith($"{aiHome.name} lost") ||
+             message.StartsWith($"{aiHome.name} village score") ||
+             message.StartsWith("AI decision:")))
+        {
+            aiLogMessages.Add(message);
+            return;
+        }
+
+        systemLogMessages.Add(message);
+    }
+
+    private void AddLog(string message, LogChannel channel)
+    {
+        switch (channel)
+        {
+            case LogChannel.Player:
+                playerLogMessages.Add(message);
+                break;
+            case LogChannel.AI:
+                aiLogMessages.Add(message);
+                break;
+            default:
+                systemLogMessages.Add(message);
+                break;
+        }
     }
 
     private void ClearLog()
     {
-        turnLogMessages.Clear();
+        playerLogMessages.Clear();
+        aiLogMessages.Clear();
+        systemLogMessages.Clear();
 
-        if (logText != null)
-            logText.text = "";
+        if (playerLogText != null)
+            playerLogText.text = "";
+
+        if (aiLogText != null)
+            aiLogText.text = "";
+
+        if (systemLogText != null)
+            systemLogText.text = "";
     }
 }

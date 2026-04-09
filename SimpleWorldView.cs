@@ -7,9 +7,15 @@ public class SimpleWorldView : MonoBehaviour
     public Transform playerHomeRoot;
     public Transform aiHomeRoot;
     public Transform pastureVisual;
+    public Transform playerSheepRoot;
+    public Transform aiSheepRoot;
+    public Transform playerBuildingRoot;
+    public Transform aiBuildingRoot;
+
 
     [Header("Sheep")]
     public GameObject sheepMarkerPrefab;
+    public GameObject blackSheepPrefab;
 
     [Header("Building Prefabs")]
     public GameObject gardenPrefab;
@@ -29,11 +35,11 @@ public class SimpleWorldView : MonoBehaviour
         CommonsGameManager.Pasture pasture,
         Dictionary<string, CommonsGameManager.BuildingData> buildings)
     {
-        UpdateSheepVisuals(playerHomeRoot, spawnedPlayerSheep, playerHome.sheep);
-        UpdateSheepVisuals(aiHomeRoot, spawnedAiSheep, aiHome.sheep);
+        UpdateSheepVisuals(playerSheepRoot, spawnedPlayerSheep, playerHome.sheep, true);
+        UpdateSheepVisuals(aiSheepRoot, spawnedAiSheep, aiHome.sheep, false);
 
-        UpdateBuildingVisuals(playerHomeRoot, playerHome.buildings, playerBuildingObjects, true);
-        UpdateBuildingVisuals(aiHomeRoot, aiHome.buildings, aiBuildingObjects, false);
+        UpdateBuildingVisuals(playerBuildingRoot, playerHome.buildings, playerBuildingObjects, true);
+        UpdateBuildingVisuals(aiBuildingRoot, aiHome.buildings, aiBuildingObjects, false);
 
         if (pastureVisual != null)
         {
@@ -46,14 +52,19 @@ public class SimpleWorldView : MonoBehaviour
         }
     }
 
-    private void UpdateSheepVisuals(Transform root, List<GameObject> pool, int targetCount)
+    private void UpdateSheepVisuals(Transform root, List<GameObject> pool, int targetCount, bool isPlayerSide)
     {
         if (root == null || sheepMarkerPrefab == null)
             return;
 
         while (pool.Count < targetCount)
         {
-            GameObject obj = Instantiate(sheepMarkerPrefab, root);
+            bool useBlackSheep = ((pool.Count + 1) % 5 == 0);
+            GameObject prefabToSpawn = useBlackSheep && blackSheepPrefab != null
+                ? blackSheepPrefab
+                : sheepMarkerPrefab;
+
+            GameObject obj = Instantiate(prefabToSpawn, root);
             pool.Add(obj);
         }
 
@@ -64,11 +75,30 @@ public class SimpleWorldView : MonoBehaviour
 
             if (active)
             {
-                int row = i / 4;
-                int col = i % 4;
-                pool[i].transform.localPosition = new Vector3(col * 0.6f, 0f, row * 0.6f);
+                pool[i].transform.localPosition = GetSheepLocalPosition(root, i, isPlayerSide);
             }
         }
+    }
+
+    private Vector3 GetSheepLocalPosition(Transform root, int index, bool isPlayerSide)
+    {
+        if (pastureVisual == null)
+        {
+            int fallbackrow = index / 4;
+            int fallbackcol = index % 4;
+            return new Vector3(fallbackcol * 0.6f, 0f, fallbackrow * 0.6f);
+        }
+
+        int row = index / 3;
+        int col = index % 3;
+        float side = isPlayerSide ? -1f : 1f;
+
+        Vector3 worldPosition = pastureVisual.position + new Vector3(
+            side * (1.4f + row * 0.55f),
+            0f,
+            (col - 1) * 0.85f + row * 0.2f);
+
+        return root.InverseTransformPoint(worldPosition);
     }
 
     private void UpdateBuildingVisuals(
@@ -111,7 +141,7 @@ public class SimpleWorldView : MonoBehaviour
             if (activeObjects.ContainsKey(buildingName) && activeObjects[buildingName] != null)
             {
                 activeObjects[buildingName].transform.localPosition = GetBuildingLocalPosition(i, isPlayerSide);
-                activeObjects[buildingName].transform.localRotation = Quaternion.identity;
+                activeObjects[buildingName].transform.rotation = Quaternion.Euler(0f, 90f, 0f);
             }
         }
     }
@@ -130,9 +160,9 @@ public class SimpleWorldView : MonoBehaviour
 
     private Vector3 GetBuildingLocalPosition(int index, bool isPlayerSide)
     {
-        float sideOffset = isPlayerSide ? -1.6f : 1.6f;
-        float x = sideOffset;
-        float z = index * 0.9f;
+        float sideOffset = isPlayerSide ? -2.2f : 2.2f;
+        float x = sideOffset + ((index % 2 == 0) ? -0.4f : 0.4f);
+        float z = 1.8f + index * 1.4f;
         return new Vector3(x, 0f, z);
     }
 }

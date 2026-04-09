@@ -40,6 +40,7 @@ public class CommonsGameManager : MonoBehaviour
         "Your Goal",
         "Actions",
         "Important Rule",
+        "Prices of Buildings",
         "Winning"
     };
 
@@ -49,8 +50,10 @@ public class CommonsGameManager : MonoBehaviour
         "Your goal is to grow your village while keeping the shared pasture healthy.",
         "Each turn, you can choose whether to buy or sell sheep, repair the pasture, and build a structure.",
         "More sheep can earn more coins, but too many sheep will eat too much grass and damage the pasture.",
+        "Cost, Score and Maintanence of each building; Library: 10,5,2. Garden: 4,2,1. Fountain: 6,3,1. Statue: 8,4,2.",
         "At the end, the winner is the home with the best village score. But if the pasture collapses, the commons fails."
     };
+
 
     [Header("Optional World View")]
     public SimpleWorldView worldView;
@@ -399,6 +402,8 @@ public class CommonsGameManager : MonoBehaviour
         CloseBuildMenu();
         if (gameOverPanel != null)
             gameOverPanel.SetActive(false);
+        if (gameplayUIRoot != null)
+            gameplayUIRoot.SetActive(false);
 
         ClearLog();
         AddLog("Game ready.");
@@ -609,8 +614,17 @@ public class CommonsGameManager : MonoBehaviour
 
     private void ApplyHomeAction(Home home, PlayerAction action)
     {
+        int requestedSheep = Mathf.RoundToInt(action.sheep);
         var sheepResult = home.BuySheep(action.sheep, sheepCost);
+
+        int requestedRepair = Mathf.Max(0, action.repair);
         int spent = home.RepairPasture(pasture, action.repair, repairRate);
+
+        string requestedBuild = string.IsNullOrEmpty(action.build) ? null : action.build.ToLower();
+        int coinsBeforeBuild = home.coins;
+        bool buildExists = !string.IsNullOrEmpty(requestedBuild) && buildings.ContainsKey(requestedBuild);
+        bool alreadyBuilt = buildExists && home.buildings.Contains(requestedBuild);
+        int buildCost = buildExists ? buildings[requestedBuild].cost : 0;
         bool built = home.BuildStructure(action.build, buildings);
 
         List<string> actionParts = new List<string>();
@@ -618,16 +632,46 @@ public class CommonsGameManager : MonoBehaviour
         if (sheepResult.bought > 0)
             actionParts.Add($"bought {sheepResult.bought} sheep");
 
+        if (requestedSheep > 0 && sheepResult.bought < requestedSheep)
+            actionParts.Add($"could only afford {sheepResult.bought} of {requestedSheep} sheep");
+
         if (sheepResult.sold > 0)
             actionParts.Add($"sold {sheepResult.sold} sheep");
 
         if (spent > 0)
-            actionParts.Add($"spent {spent} coins repairing pasture");
+        {
+            if (spent < requestedRepair)
+                actionParts.Add($"repair was limited by remaining coins, so only {spent} of {requestedRepair} coins were spent");
+            else
+                actionParts.Add($"spent {spent} coins repairing pasture");
+        }
+        else if (requestedRepair > 0)
+        {
+            actionParts.Add("could not afford any pasture repair after earlier spending");
+        }
 
         if (!string.IsNullOrEmpty(action.build))
         {
-            if (built) actionParts.Add($"built a {action.build}");
-            else actionParts.Add($"could not build {action.build}");
+            if (built)
+            {
+                actionParts.Add($"built a {requestedBuild}");
+            }
+            else if (!buildExists)
+            {
+                actionParts.Add($"could not build {action.build}");
+            }
+            else if (alreadyBuilt)
+            {
+                actionParts.Add($"already had a {requestedBuild}, so build failed");
+            }
+            else if (coinsBeforeBuild < buildCost)
+            {
+                actionParts.Add($"could not afford {requestedBuild} after earlier spending ({coinsBeforeBuild}/{buildCost} coins)");
+            }
+            else
+            {
+                actionParts.Add($"could not build {requestedBuild}");
+            }
         }
 
         if (actionParts.Count == 0)
@@ -679,6 +723,8 @@ public class CommonsGameManager : MonoBehaviour
 
             if (gameOverPanel != null)
                 gameOverPanel.SetActive(true);
+            if (gameplayUIRoot != null)
+                gameplayUIRoot.SetActive(false);
 
             AddLog("Outcome: the commons collapsed before long-term settlement growth could be secured.");
             return;
@@ -697,6 +743,8 @@ public class CommonsGameManager : MonoBehaviour
 
         if (gameOverPanel != null)
             gameOverPanel.SetActive(true);
+        if (gameplayUIRoot != null)
+            gameplayUIRoot.SetActive(false);
 
         AddLog($"Winner: {ranked[0].name}");
         AddLog("Success means sustaining the shared pasture while growing the village.");
@@ -893,3 +941,4 @@ public class CommonsGameManager : MonoBehaviour
             systemLogText.text = "";
     }
 }
+

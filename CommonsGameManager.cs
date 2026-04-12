@@ -24,6 +24,7 @@ public class CommonsGameManager : MonoBehaviour
     public TMP_Text truceSheepValueText;
     public TMP_Text truceRepairValueText;
     public TMP_Text truceTurnIntervalValueText;
+    public TMP_Text truceStatusText;
     public GameObject gameOverPanel;
     public TMP_Text gameOverTitleText;
     public TMP_Text gameOverResultsText;
@@ -90,6 +91,7 @@ public class CommonsGameManager : MonoBehaviour
     private int truceRequiredRepair = 0;
     private int truceTurnInterval = 1;
     private int truceAcceptedTurn = -1;
+    private int playerLastTruceBuyTurn = -1;
 
     private PlayerAction pendingPlayerAction = new PlayerAction();
 
@@ -417,6 +419,7 @@ public class CommonsGameManager : MonoBehaviour
         truceRequiredRepair = 0;
         truceTurnInterval = 1;
         truceAcceptedTurn = -1;
+        playerLastTruceBuyTurn = -1;
         pendingPlayerAction.Reset();
         CloseBuildMenu();
         CloseTrucePanel();
@@ -506,6 +509,7 @@ public class CommonsGameManager : MonoBehaviour
         truceProposed = true;
         truceActive = true;
         truceAcceptedTurn = turn;
+        playerLastTruceBuyTurn = turn - truceTurnInterval;
 
         AddLog($"Truce accepted. Both sides may buy up to {truceAllowedSheep} sheep every {truceTurnInterval} turn(s), and buying turns require at least {truceRequiredRepair} repair.");
 
@@ -768,6 +772,9 @@ public class CommonsGameManager : MonoBehaviour
 
         AddLog($"{home.name}: {string.Join(", ", actionParts)}");
 
+        if (truceActive && home == playerHome && sheepResult.bought > 0)
+            playerLastTruceBuyTurn = turn;
+
         return new HomeActionResult
         {
             home = home,
@@ -901,6 +908,27 @@ public class CommonsGameManager : MonoBehaviour
 
         if (truceTurnIntervalValueText != null)
             truceTurnIntervalValueText.text = truceTurnInterval.ToString();
+
+        if (truceStatusText != null)
+        {
+            if (truceBroken)
+            {
+                truceStatusText.text = "Truce: BROKEN";
+            }
+            else if (truceActive)
+            {
+                int turnsSinceLastPlayerTruceBuy = playerLastTruceBuyTurn < 0 ? truceTurnInterval : turn - playerLastTruceBuyTurn;
+                int turnsUntilNextBuy = Mathf.Max(0, truceTurnInterval - turnsSinceLastPlayerTruceBuy);
+                string intervalText = turnsUntilNextBuy > 0
+                    ? $" | Next buy in {turnsUntilNextBuy} turn(s)"
+                    : " | Sheep buy allowed this turn";
+                truceStatusText.text = $"Truce: ON | Buy up to {truceAllowedSheep} sheep every {truceTurnInterval} turns | Repair at least {truceRequiredRepair} on sheep-buy turns{intervalText}";
+            }
+            else
+            {
+                truceStatusText.text = "Truce: OFF";
+            }
+        }
 
         bool showTruceUI = IsTruceUIAvailable();
 

@@ -21,6 +21,15 @@ public class CommonsUI : MonoBehaviour
     public void BuildFountain() => gameManager.SelectBuildFountain();
     public void BuildStatue() => gameManager.SelectBuildStatue();
     public void BuildLibrary() => gameManager.SelectBuildLibrary();
+    public void OpenTrucePanel() => gameManager.OpenTrucePanel();
+    public void CloseTrucePanel() => gameManager.CloseTrucePanel();
+    public void IncreaseTruceAllowedSheep() => gameManager.IncreaseTruceAllowedSheep();
+    public void DecreaseTruceAllowedSheep() => gameManager.DecreaseTruceAllowedSheep();
+    public void IncreaseTruceRequiredRepair() => gameManager.IncreaseTruceRequiredRepair();
+    public void DecreaseTruceRequiredRepair() => gameManager.DecreaseTruceRequiredRepair();
+    public void IncreaseTruceTurnInterval() => gameManager.IncreaseTruceTurnInterval();
+    public void DecreaseTruceTurnInterval() => gameManager.DecreaseTruceTurnInterval();
+    public void ProposeTruce() => gameManager.ProposeTruce();
 
     public void EndTurn() => gameManager.EndTurn();
     public void ResetGame() => gameManager.ResetGame();

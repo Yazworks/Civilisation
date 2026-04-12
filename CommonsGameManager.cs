@@ -19,6 +19,11 @@ public class CommonsGameManager : MonoBehaviour
     public TMP_Text repairValueText;
     public TMP_Text buildSelectionText;
     public GameObject buildOptionsPanel;
+    public GameObject trucePanel;
+    public GameObject truceButton;
+    public TMP_Text truceSheepValueText;
+    public TMP_Text truceRepairValueText;
+    public TMP_Text truceTurnIntervalValueText;
     public GameObject gameOverPanel;
     public TMP_Text gameOverTitleText;
     public TMP_Text gameOverResultsText;
@@ -78,6 +83,13 @@ public class CommonsGameManager : MonoBehaviour
     private readonly List<string> aiLogMessages = new List<string>();
     private readonly List<string> systemLogMessages = new List<string>();
 
+    private bool truceActive = false;
+    private bool truceBroken = false;
+    private bool truceProposed = false;
+    private int truceAllowedSheep = 0;
+    private int truceRequiredRepair = 0;
+    private int truceTurnInterval = 1;
+    private int truceAcceptedTurn = -1;
 
     private PlayerAction pendingPlayerAction = new PlayerAction();
 
@@ -398,8 +410,16 @@ public class CommonsGameManager : MonoBehaviour
 
         turn = 1;
         gameOver = false;
+        truceActive = false;
+        truceBroken = false;
+        truceProposed = false;
+        truceAllowedSheep = 0;
+        truceRequiredRepair = 0;
+        truceTurnInterval = 1;
+        truceAcceptedTurn = -1;
         pendingPlayerAction.Reset();
         CloseBuildMenu();
+        CloseTrucePanel();
         if (gameOverPanel != null)
             gameOverPanel.SetActive(false);
         if (gameplayUIRoot != null)
@@ -430,6 +450,70 @@ public class CommonsGameManager : MonoBehaviour
     public void SelectBuildStatue() { if (!gameOver) { pendingPlayerAction.build = "statue"; CloseBuildMenu(); RefreshUI(); } }
     public void SelectBuildLibrary() { if (!gameOver) { pendingPlayerAction.build = "library"; CloseBuildMenu(); RefreshUI(); } }
 
+    public void OpenTrucePanel()
+    {
+        if (!IsTruceUIAvailable())
+            return;
+
+        if (gameplayUIRoot != null)
+            gameplayUIRoot.SetActive(false);
+
+        if (trucePanel != null)
+            trucePanel.SetActive(true);
+    }
+
+    public void CloseTrucePanel()
+    {
+        if (trucePanel != null)
+            trucePanel.SetActive(false);
+
+        bool shouldShowGameplay =
+            tutorialPanel != null && !tutorialPanel.activeSelf &&
+            gameOverPanel != null && !gameOverPanel.activeSelf;
+
+        if (shouldShowGameplay && gameplayUIRoot != null)
+            gameplayUIRoot.SetActive(true);
+    }
+
+    public void IncreaseTruceAllowedSheep() { if (IsTruceUIAvailable()) { truceAllowedSheep = Mathf.Clamp(truceAllowedSheep + 1, 0, 2); RefreshUI(); } }
+    public void DecreaseTruceAllowedSheep() { if (IsTruceUIAvailable()) { truceAllowedSheep = Mathf.Clamp(truceAllowedSheep - 1, 0, 2); RefreshUI(); } }
+    public void IncreaseTruceRequiredRepair() { if (IsTruceUIAvailable()) { truceRequiredRepair = Mathf.Clamp(truceRequiredRepair + 1, 0, 2); RefreshUI(); } }
+    public void DecreaseTruceRequiredRepair() { if (IsTruceUIAvailable()) { truceRequiredRepair = Mathf.Clamp(truceRequiredRepair - 1, 0, 2); RefreshUI(); } }
+    public void IncreaseTruceTurnInterval() { if (IsTruceUIAvailable()) { truceTurnInterval = Mathf.Clamp(truceTurnInterval + 1, 1, 5); RefreshUI(); } }
+    public void DecreaseTruceTurnInterval() { if (IsTruceUIAvailable()) { truceTurnInterval = Mathf.Clamp(truceTurnInterval - 1, 1, 5); RefreshUI(); } }
+
+    public void ProposeTruce()
+    {
+        if (!IsTruceUIAvailable())
+            return;
+
+        if (truceBroken)
+        {
+            AddLog("Truce proposal rejected. Trust has already been broken.");
+            FlushTurnLog();
+            RefreshUI();
+            return;
+        }
+
+        if (truceProposed)
+        {
+            AddLog("Truce proposal rejected. A truce has already been proposed this run.");
+            FlushTurnLog();
+            RefreshUI();
+            return;
+        }
+
+        truceProposed = true;
+        truceActive = true;
+        truceAcceptedTurn = turn;
+
+        AddLog($"Truce accepted. Both sides may buy up to {truceAllowedSheep} sheep every {truceTurnInterval} turn(s), and buying turns require at least {truceRequiredRepair} repair.");
+
+        CloseTrucePanel();
+        RefreshUI();
+        FlushTurnLog();
+    }
+
     public void EndTurn()
     {
         if (tutorialPanel != null && tutorialPanel.activeSelf)
@@ -441,6 +525,8 @@ public class CommonsGameManager : MonoBehaviour
         BeginTurnLog();
 
         PlayerAction aiAction = ChooseAIAction(aiHome, playerHome, pasture, out string aiReason);
+        if (truceActive)
+            aiAction = EnforceTruceForAI(aiAction);
 
         AddLog($"--- TURN {turn} ---");
         AddLog($"AI decision: {aiAction.Summary()} because {aiReason}", LogChannel.AI);
@@ -550,8 +636,11 @@ public class CommonsGameManager : MonoBehaviour
 
     private void ResolveTurn(PlayerAction playerAction, PlayerAction aiAction)
     {
-        ApplyHomeAction(playerHome, playerAction);
-        ApplyHomeAction(aiHome, aiAction);
+        HomeActionResult playerResult = ApplyHomeAction(playerHome, playerAction);
+        HomeActionResult aiResult = ApplyHomeAction(aiHome, aiAction);
+
+        if (truceActive)
+            EvaluateTruceCompliance(playerResult, aiResult);
 
         float recovered = pasture.Recover();
         float growth = pasture.Grow();
@@ -612,7 +701,7 @@ public class CommonsGameManager : MonoBehaviour
         turn++;
     }
 
-    private void ApplyHomeAction(Home home, PlayerAction action)
+    private HomeActionResult ApplyHomeAction(Home home, PlayerAction action)
     {
         int requestedSheep = Mathf.RoundToInt(action.sheep);
         var sheepResult = home.BuySheep(action.sheep, sheepCost);
@@ -678,6 +767,13 @@ public class CommonsGameManager : MonoBehaviour
             actionParts.Add("did nothing");
 
         AddLog($"{home.name}: {string.Join(", ", actionParts)}");
+
+        return new HomeActionResult
+        {
+            home = home,
+            sheepBought = sheepResult.bought,
+            repairSpent = spent
+        };
     }
 
     private void AnnounceResults(bool collapsed)
@@ -797,6 +893,23 @@ public class CommonsGameManager : MonoBehaviour
         if (buildSelectionText != null)
             buildSelectionText.text = string.IsNullOrEmpty(pendingPlayerAction.build) ? "None" : pendingPlayerAction.build;
 
+        if (truceSheepValueText != null)
+            truceSheepValueText.text = truceAllowedSheep.ToString();
+
+        if (truceRepairValueText != null)
+            truceRepairValueText.text = truceRequiredRepair.ToString();
+
+        if (truceTurnIntervalValueText != null)
+            truceTurnIntervalValueText.text = truceTurnInterval.ToString();
+
+        bool showTruceUI = IsTruceUIAvailable();
+
+        if (truceButton != null)
+            truceButton.SetActive(showTruceUI);
+
+        if (!showTruceUI)
+            CloseTrucePanel();
+
         if (worldView != null)
             worldView.UpdateWorld(playerHome, aiHome, pasture, buildings);
     }
@@ -860,6 +973,61 @@ public class CommonsGameManager : MonoBehaviour
 
         AddLog("Tutorial complete. Choose your action and press End Turn.");
         FlushTurnLog();
+        RefreshUI();
+    }
+
+    private bool IsTruceUIAvailable()
+    {
+        bool tutorialActive = tutorialPanel != null && tutorialPanel.activeSelf;
+        return !gameOver && !tutorialActive && !truceProposed;
+    }
+
+    private bool IsTruceBuyTurn()
+    {
+        if (!truceActive || truceAcceptedTurn < 0)
+            return false;
+
+        return (turn - truceAcceptedTurn) % truceTurnInterval == 0;
+    }
+
+    private PlayerAction EnforceTruceForAI(PlayerAction action)
+    {
+        if (!IsTruceBuyTurn())
+        {
+            action.sheep = 0;
+            return action;
+        }
+
+        action.sheep = Mathf.Clamp(action.sheep, 0, truceAllowedSheep);
+
+        if (action.sheep > 0)
+            action.repair = Mathf.Max(action.repair, truceRequiredRepair);
+
+        return action;
+    }
+
+    private void EvaluateTruceCompliance(HomeActionResult playerResult, HomeActionResult aiResult)
+    {
+        if (IsTruceBrokenBy(playerResult) || IsTruceBrokenBy(aiResult))
+        {
+            truceActive = false;
+            truceBroken = true;
+            AddLog("Truce broken. Trust is lost for the rest of the run.");
+        }
+    }
+
+    private bool IsTruceBrokenBy(HomeActionResult result)
+    {
+        if (result.sheepBought <= 0)
+            return false;
+
+        if (!IsTruceBuyTurn())
+            return true;
+
+        if (result.sheepBought > truceAllowedSheep)
+            return true;
+
+        return result.repairSpent < truceRequiredRepair;
     }
 
      private void BeginTurnLog()
@@ -939,6 +1107,13 @@ public class CommonsGameManager : MonoBehaviour
 
         if (systemLogText != null)
             systemLogText.text = "";
+    }
+
+    private class HomeActionResult
+    {
+        public Home home;
+        public int sheepBought;
+        public int repairSpent;
     }
 }
 

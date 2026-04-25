@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using UnityEngine;
 using TMPro;
@@ -83,6 +85,8 @@ public class CommonsGameManager : MonoBehaviour
     private readonly List<string> playerLogMessages = new List<string>();
     private readonly List<string> aiLogMessages = new List<string>();
     private readonly List<string> systemLogMessages = new List<string>();
+    private readonly List<string> csvLogLines = new List<string>();
+    private string csvLogFilePath;
 
     private bool truceActive = false;
     private bool truceBroken = false;
@@ -428,6 +432,7 @@ public class CommonsGameManager : MonoBehaviour
         if (gameplayUIRoot != null)
             gameplayUIRoot.SetActive(false);
 
+        InitializeCsvLog();
         ClearLog();
         AddLog("Game ready.");
         FlushTurnLog();
@@ -685,6 +690,7 @@ public class CommonsGameManager : MonoBehaviour
 
         AddLog($"{playerHome.name} village score: {playerHome.VillageScore(buildings)}");
         AddLog($"{aiHome.name} village score: {aiHome.VillageScore(buildings)}");
+        AppendCsvLogRow(playerResult, aiResult, feedResult);
 
         if (pasture.health <= lossHealthThreshold)
         {
@@ -778,8 +784,10 @@ public class CommonsGameManager : MonoBehaviour
         return new HomeActionResult
         {
             home = home,
+            sheepChange = sheepResult.bought - sheepResult.sold,
             sheepBought = sheepResult.bought,
-            repairSpent = spent
+            repairSpent = spent,
+            builtStructure = built ? requestedBuild : null
         };
     }
 
@@ -830,6 +838,7 @@ public class CommonsGameManager : MonoBehaviour
                 gameplayUIRoot.SetActive(false);
 
             AddLog("Outcome: the commons collapsed before long-term settlement growth could be secured.");
+            SaveCsvLog();
             return;
         }
 
@@ -851,6 +860,7 @@ public class CommonsGameManager : MonoBehaviour
 
         AddLog($"Winner: {ranked[0].name}");
         AddLog("Success means sustaining the shared pasture while growing the village.");
+        SaveCsvLog();
     }
 
     private void RefreshUI()
@@ -1137,11 +1147,62 @@ public class CommonsGameManager : MonoBehaviour
             systemLogText.text = "";
     }
 
+    private void InitializeCsvLog()
+    {
+        csvLogLines.Clear();
+        csvLogLines.Add("Turn,PlayerSheep,PlayerCoins,PlayerScore,PlayerUpkeep,AISheep,AICoins,AIScore,AIUpkeep,Grass,Health,TruceActive,TruceBroken,PlayerSheepChange,PlayerRepair,PlayerBuild,AISheepChange,AIRepair,AIBuild,Overgrazing,SheepDied");
+        csvLogFilePath = Path.Combine(
+            Application.persistentDataPath,
+            $"commons_run_{DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}.csv");
+    }
+
+    private void AppendCsvLogRow(HomeActionResult playerResult, HomeActionResult aiResult, FeedResult feedResult)
+    {
+        csvLogLines.Add(string.Join(",",
+            turn,
+            playerHome.sheep,
+            playerHome.coins,
+            playerHome.VillageScore(buildings),
+            playerHome.TotalUpkeep(buildings),
+            aiHome.sheep,
+            aiHome.coins,
+            aiHome.VillageScore(buildings),
+            aiHome.TotalUpkeep(buildings),
+            pasture.grass.ToString("0.0", CultureInfo.InvariantCulture),
+            pasture.health.ToString("0.000", CultureInfo.InvariantCulture),
+            truceActive,
+            truceBroken,
+            playerResult.sheepChange,
+            playerResult.repairSpent,
+            CsvValue(playerResult.builtStructure),
+            aiResult.sheepChange,
+            aiResult.repairSpent,
+            CsvValue(aiResult.builtStructure),
+            feedResult.damaged,
+            feedResult.sheepDied));
+    }
+
+    private void SaveCsvLog()
+    {
+        if (csvLogLines.Count == 0 || string.IsNullOrEmpty(csvLogFilePath))
+            return;
+
+        File.WriteAllLines(csvLogFilePath, csvLogLines);
+        Debug.Log($"Game CSV saved to: {csvLogFilePath}");
+    }
+
+    private string CsvValue(string value)
+    {
+        return string.IsNullOrEmpty(value) ? "" : value;
+    }
+
     private class HomeActionResult
     {
         public Home home;
+        public int sheepChange;
         public int sheepBought;
         public int repairSpent;
+        public string builtStructure;
     }
 }
 

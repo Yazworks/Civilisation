@@ -1,34 +1,88 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+/// <summary>
+/// Handles the visual representation of the game world based on the current simulation state.
+/// This script does not contain the core game rules; instead, it reads values from the
+/// <see cref="CommonsGameManager"/> and updates sheep, buildings, and pasture visuals accordingly.
+/// </summary>
 public class SimpleWorldView : MonoBehaviour
 {
     [Header("Scene References")]
+    /// <summary>
+    /// Root transform for the player's home area in the scene.
+    /// </summary>
     public Transform playerHomeRoot;
+    /// <summary>
+    /// Root transform for the AI home area in the scene.
+    /// </summary>
     public Transform aiHomeRoot;
+    /// <summary>
+    /// Visual object representing the shared pasture. Its scale changes according to grass and health values.
+    /// </summary>
     public Transform pastureVisual;
+    /// <summary>
+    /// Parent transform used to organise spawned player sheep markers.
+    /// </summary>
     public Transform playerSheepRoot;
+    /// <summary>
+    /// Parent transform used to organise spawned AI sheep markers.
+    /// </summary>
     public Transform aiSheepRoot;
+    /// <summary>
+    /// Parent transform used for buildings owned by the player.
+    /// </summary>
     public Transform playerBuildingRoot;
+    /// <summary>
+    /// Parent transform used for buildings owned by the AI.
+    /// </summary>
     public Transform aiBuildingRoot;
 
 
     [Header("Sheep")]
+    /// <summary>
+    /// Default sheep prefab used for most sheep markers in the world.
+    /// </summary>
     public GameObject sheepMarkerPrefab;
+    /// <summary>
+    /// Alternative sheep prefab used every fifth sheep to create visual variation and a stronger sense of ownership.
+    /// </summary>
     public GameObject blackSheepPrefab;
 
     [Header("Building Prefabs")]
+    /// <summary>
+    /// Prefab spawned when a garden has been built.
+    /// </summary>
     public GameObject gardenPrefab;
+    /// <summary>
+    /// Prefab spawned when a fountain has been built.
+    /// </summary>
     public GameObject fountainPrefab;
+    /// <summary>
+    /// Prefab spawned when a statue has been built.
+    /// </summary>
     public GameObject statuePrefab;
+    /// <summary>
+    /// Prefab spawned when a library has been built.
+    /// </summary>
     public GameObject libraryPrefab;
 
+    // Pools of spawned sheep objects are kept so the script can reuse and hide objects rather than constantly destroying them.
     private readonly List<GameObject> spawnedPlayerSheep = new List<GameObject>();
     private readonly List<GameObject> spawnedAiSheep = new List<GameObject>();
 
+    // Dictionaries track which building visuals are currently active for each side of the game.
     private readonly Dictionary<string, GameObject> playerBuildingObjects = new Dictionary<string, GameObject>();
     private readonly Dictionary<string, GameObject> aiBuildingObjects = new Dictionary<string, GameObject>();
 
+    /// <summary>
+    /// Updates all world visuals to match the latest game state. This includes sheep counts,
+    /// constructed buildings, and the pasture's visible size based on grass and health.
+    /// </summary>
+    /// <param name="playerHome">The player's current home data.</param>
+    /// <param name="aiHome">The AI's current home data.</param>
+    /// <param name="pasture">The current shared pasture data.</param>
+    /// <param name="buildings">Dictionary of available building data from the game manager.</param>
     public void UpdateWorld(
         CommonsGameManager.Home playerHome,
         CommonsGameManager.Home aiHome,
@@ -52,6 +106,14 @@ public class SimpleWorldView : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Ensures that the correct number of sheep visuals are displayed for a home.
+    /// New sheep objects are spawned only when needed, while excess sheep are simply hidden.
+    /// </summary>
+    /// <param name="root">The parent transform for the sheep objects.</param>
+    /// <param name="pool">The stored list of spawned sheep objects.</param>
+    /// <param name="targetCount">The number of sheep that should be visible.</param>
+    /// <param name="isPlayerSide">Identifies whether the sheep belong to the player or AI for positioning.</param>
     private void UpdateSheepVisuals(Transform root, List<GameObject> pool, int targetCount, bool isPlayerSide)
     {
         if (root == null || sheepMarkerPrefab == null)
@@ -80,6 +142,14 @@ public class SimpleWorldView : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Calculates a sheep's local position near the pasture. Player and AI sheep are offset
+    /// to opposite sides so that both herds can be visually distinguished.
+    /// </summary>
+    /// <param name="root">The parent transform that the final position is relative to.</param>
+    /// <param name="index">The sheep's index in the visual pool.</param>
+    /// <param name="isPlayerSide">Whether the sheep belongs to the player side.</param>
+    /// <returns>A local position for the sheep marker.</returns>
     private Vector3 GetSheepLocalPosition(Transform root, int index, bool isPlayerSide)
     {
         if (pastureVisual == null)
@@ -101,6 +171,14 @@ public class SimpleWorldView : MonoBehaviour
         return root.InverseTransformPoint(worldPosition);
     }
 
+    /// <summary>
+    /// Synchronises building visuals with the list of buildings owned by a home.
+    /// It removes visuals for lost buildings and spawns prefabs for newly constructed ones.
+    /// </summary>
+    /// <param name="root">The parent transform for the building visuals.</param>
+    /// <param name="ownedBuildings">The building names currently owned by the home.</param>
+    /// <param name="activeObjects">Dictionary tracking the active building objects in the scene.</param>
+    /// <param name="isPlayerSide">Whether these buildings belong to the player side.</param>
     private void UpdateBuildingVisuals(
         Transform root,
         List<string> ownedBuildings,
@@ -146,6 +224,11 @@ public class SimpleWorldView : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Returns the correct prefab for a building name stored in the game data.
+    /// </summary>
+    /// <param name="buildingName">The string identifier of the building.</param>
+    /// <returns>The matching building prefab, or null if the name is not recognised.</returns>
     private GameObject GetPrefab(string buildingName)
     {
         switch (buildingName)
@@ -158,6 +241,13 @@ public class SimpleWorldView : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Calculates local building positions around each home so that constructed buildings
+    /// appear in a simple, readable arrangement rather than overlapping each other.
+    /// </summary>
+    /// <param name="index">The building's index in the owned building list.</param>
+    /// <param name="isPlayerSide">Whether the building belongs to the player side.</param>
+    /// <returns>A local position for the building prefab.</returns>
     private Vector3 GetBuildingLocalPosition(int index, bool isPlayerSide)
     {
         float sideOffset = isPlayerSide ? -2.2f : 2.2f;
